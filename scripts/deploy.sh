@@ -545,10 +545,11 @@ install_python_deps() {
             if [ "$should_install" = "true" ]; then
                 # For Python 3.13, filter out old pydantic versions to avoid build errors
                 local install_cmd="pip install --upgrade-strategy only-if-needed -r"
+                local temp_req=""
                 if [ "$is_python313" = "true" ] && grep -q "^pydantic" "$req_file"; then
                     log_info "Python 3.13: Filtering out old pydantic versions from $service_name..."
                     # Create temporary requirements file without pydantic
-                    local temp_req="/tmp/${service_name}_req_no_pydantic.txt"
+                    temp_req="/tmp/${service_name}_req_no_pydantic.txt"
                     grep -v "^pydantic" "$req_file" | grep -v "^#" | grep -v "^$" > "$temp_req" || true
                     if [ -s "$temp_req" ]; then
                         install_cmd="pip install --upgrade-strategy only-if-needed -r"
@@ -629,7 +630,7 @@ install_python_deps() {
                         fi
                     fi
                     # Clean up temp file
-                    [ -f "$temp_req" ] && rm -f "$temp_req" || true
+                    [ -n "$temp_req" ] && [ -f "$temp_req" ] && rm -f "$temp_req" || true
                 fi
             fi
         fi
@@ -979,7 +980,7 @@ deploy_local() {
     
     # Stop existing containers
     log_info "Stopping existing containers..."
-    run_compose -f docker-compose.yml -f docker-compose.services.yml down 2>/dev/null || true
+    run_compose -f docker-compose.yml -f docker-compose.kafka.yml -f docker-compose.services.yml down 2>/dev/null || true
     
     # Check if we should force rebuild (only if FORCE_BUILD=true)
     local build_flag=""
@@ -995,7 +996,7 @@ deploy_local() {
     # Docker Compose will automatically build missing images, but won't rebuild existing ones
     # unless --build flag is used or Dockerfile/context changed
     log_info "Starting services with Docker Compose..."
-    log_info "Using docker-compose.yml (infrastructure) + docker-compose.services.yml (services)..."
+    log_info "Using docker-compose.yml (infrastructure) + docker-compose.kafka.yml (kafka) + docker-compose.services.yml (services)..."
     
     # Log which compose command we're using
     if [ "$use_docker_compose" = "true" ]; then
@@ -1005,8 +1006,8 @@ deploy_local() {
     fi
     
     # Start infrastructure services first (lighter, less likely to fail)
-    log_info "Starting infrastructure services first (postgres, redis, neo4j, influxdb)..."
-    if ! run_compose -f docker-compose.yml up -d 2>&1 | tee /tmp/docker_infra_start.log; then
+    log_info "Starting infrastructure services first (postgres, redis, neo4j, influxdb, kafka)..."
+    if ! run_compose -f docker-compose.yml -f docker-compose.kafka.yml up -d 2>&1 | tee /tmp/docker_infra_start.log; then
         log_warning "Infrastructure services startup had issues, but continuing..."
     else
         log_success "Infrastructure services started"
@@ -1016,7 +1017,7 @@ deploy_local() {
     # Start application services
     log_info "Starting application services..."
     # Run compose command (timeout doesn't work well with functions, so we'll handle it differently)
-    if ! run_compose -f docker-compose.yml -f docker-compose.services.yml up -d $build_flag 2>&1 | tee /tmp/docker_compose_start.log; then
+    if ! run_compose -f docker-compose.yml -f docker-compose.kafka.yml -f docker-compose.services.yml up -d $build_flag 2>&1 | tee /tmp/docker_compose_start.log; then
         # Check for specific error types
         if grep -qiE "signal: killed|killed|OOM|out of memory" /tmp/docker_compose_start.log; then
             log_error "════════════════════════════════════════════════════════════════"
@@ -1031,11 +1032,11 @@ deploy_local() {
             log_error "  5. Check system logs: dmesg | tail -20 (for OOM killer messages)"
             log_error ""
             log_info "Attempting to start services without build (using existing images)..."
-            if ! run_compose -f docker-compose.yml -f docker-compose.services.yml up -d 2>&1; then
+            if ! run_compose -f docker-compose.yml -f docker-compose.kafka.yml -f docker-compose.services.yml up -d 2>&1; then
                 log_error ""
                 log_error "Failed to start even without build. Try:"
                 log_error "  - Start services one at a time"
-                log_error "  - Use: docker compose -f docker-compose.yml up -d (infrastructure only)"
+                log_error "  - Use: docker compose -f docker-compose.yml -f docker-compose.kafka.yml up -d (infrastructure only)"
                 error_exit "Docker deployment failed due to resource constraints"
             else
                 log_warning "Started services without build (some may be missing images)"
@@ -1043,7 +1044,7 @@ deploy_local() {
         elif grep -qiE "failed to execute bake" /tmp/docker_compose_start.log; then
             log_error "Docker buildx/bake failed"
             log_info "Attempting to start without build..."
-            if ! run_compose -f docker-compose.yml -f docker-compose.services.yml up -d 2>&1; then
+            if ! run_compose -f docker-compose.yml -f docker-compose.kafka.yml -f docker-compose.services.yml up -d 2>&1; then
                 error_exit "Failed to start services even without build"
             else
                 log_warning "Started services without build (some may be missing)"
@@ -1065,7 +1066,7 @@ deploy_local() {
     local attempt=0
     
     while [ $attempt -lt $max_attempts ]; do
-        if run_compose -f docker-compose.yml -f docker-compose.services.yml ps 2>/dev/null | grep -q "Up"; then
+        if run_compose -f docker-compose.yml -f docker-compose.kafka.yml -f docker-compose.services.yml ps 2>/dev/null | grep -q "Up"; then
             log_success "Services are running"
             break
         fi
@@ -1231,6 +1232,113 @@ run_tests() {
     log_success "Tests completed"
 }
 
+# Clean up all GenNet resources (containers, images, volumes, build artifacts)
+clean() {
+    log_info "=========================================="
+    log_info "Cleaning up GenNet resources..."
+    log_info "=========================================="
+    
+    cd "$PROJECT_ROOT"
+    
+    # Stop all GenNet containers (but preserve asanian containers)
+    log_info "Stopping GenNet containers..."
+    if command -v docker-compose >/dev/null 2>&1 && docker-compose version >/dev/null 2>&1; then
+        docker-compose -f docker-compose.yml -f docker-compose.kafka.yml -f docker-compose.services.yml down --remove-orphans 2>/dev/null || log_warning "Some containers may not have stopped cleanly"
+    elif docker compose version >/dev/null 2>&1; then
+        docker compose -f docker-compose.yml -f docker-compose.kafka.yml -f docker-compose.services.yml down --remove-orphans 2>/dev/null || log_warning "Some containers may not have stopped cleanly"
+    fi
+    
+    # Stop any remaining GenNet containers individually (but not asanian ones)
+    log_info "Stopping any remaining GenNet containers..."
+    if docker ps --format '{{.Names}}' 2>/dev/null | grep '^gennet-' | while read -r container; do
+        log_info "Stopping container: $container"
+        docker stop "$container" 2>/dev/null || log_warning "Failed to stop $container"
+    done; then
+        : # Command succeeded
+    fi
+    
+    # Remove GenNet containers
+    log_info "Removing GenNet containers..."
+    if docker ps -a --format '{{.Names}}' 2>/dev/null | grep '^gennet-' | while read -r container; do
+        log_info "Removing container: $container"
+        docker rm -f "$container" 2>/dev/null || log_warning "Failed to remove $container"
+    done; then
+        : # Command succeeded
+    fi
+    
+    # Remove GenNet images
+    log_info "Removing GenNet Docker images..."
+    if docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | grep '^gennet/' | while read -r image; do
+        log_info "Removing image: $image"
+        docker rmi -f "$image" 2>/dev/null || log_warning "Failed to remove $image"
+    done; then
+        : # Command succeeded
+    fi
+    
+    # Remove GenNet volumes
+    log_info "Removing GenNet volumes..."
+    if docker volume ls --format '{{.Name}}' 2>/dev/null | grep '^gennet' | while read -r volume; do
+        log_info "Removing volume: $volume"
+        docker volume rm -f "$volume" 2>/dev/null || log_warning "Failed to remove $volume"
+    done; then
+        : # Command succeeded
+    fi
+    
+    # Remove GenNet networks
+    log_info "Removing GenNet networks..."
+    if docker network ls --format '{{.Name}}' 2>/dev/null | grep '^gennet' | while read -r network; do
+        log_info "Removing network: $network"
+        docker network rm "$network" 2>/dev/null || log_warning "Failed to remove $network"
+    done; then
+        : # Command succeeded
+    fi
+    
+    # Clean Docker system (build cache, etc.)
+    log_info "Cleaning Docker build cache and system..."
+    docker builder prune -f 2>/dev/null || log_warning "Docker builder prune failed"
+    docker system prune -f 2>/dev/null || log_warning "Docker system prune failed"
+    
+    # Remove Python virtual environment
+    if [ -d "venv" ]; then
+        log_info "Removing Python virtual environment..."
+        rm -rf venv
+        log_success "Python virtual environment removed"
+    fi
+    
+    # Remove .venv directory (caches)
+    if [ -d ".venv" ]; then
+        log_info "Removing .venv cache directory..."
+        rm -rf .venv
+        log_success ".venv cache directory removed"
+    fi
+    
+    # Remove node_modules if exists
+    if [ -d "frontend/web/node_modules" ]; then
+        log_info "Removing frontend node_modules..."
+        rm -rf frontend/web/node_modules
+        log_success "Frontend node_modules removed"
+    fi
+    
+    # Remove Python cache files
+    log_info "Removing Python cache files..."
+    find . -type d -name "__pycache__" -exec rm -rf {} + 2>/dev/null || log_warning "Failed to remove some __pycache__ directories"
+    find . -name "*.pyc" -delete 2>/dev/null || log_warning "Failed to remove some .pyc files"
+    find . -name "*.pyo" -delete 2>/dev/null || log_warning "Failed to remove some .pyo files"
+    
+    # Remove temporary files
+    log_info "Removing temporary files..."
+    rm -f /tmp/docker_*.log 2>/dev/null || true
+    rm -f /tmp/pip_*.log 2>/dev/null || true
+    
+    log_success "=========================================="
+    log_success "GenNet cleanup completed!"
+    log_success "=========================================="
+    log_info "Note: Personal containers (asanian-*) were preserved"
+    
+    # Exit cleanly without triggering cleanup trap
+    exit 0
+}
+
 # Cleanup function
 cleanup() {
     if [ $? -ne 0 ]; then
@@ -1248,6 +1356,12 @@ main() {
     log_info "Environment: $ENVIRONMENT"
     log_info "=========================================="
     echo ""
+    
+    # Handle clean command (skip all prerequisites and installations)
+    if [ "$DEPLOYMENT_MODE" = "clean" ]; then
+        clean
+        exit 0
+    fi
     
     # Check prerequisites (this may install python3-venv automatically)
     check_prerequisites
@@ -1328,7 +1442,7 @@ It will attempt to install missing packages (like python3-venv) when possible.
 Usage: ./scripts/deploy.sh [mode] [environment]
 
 Arguments:
-  mode         Deployment mode: local (default) or production
+  mode         Deployment mode: local (default), production, or clean
   environment  Environment name: dev (default), staging, or prod
 
 Environment Variables:
@@ -1346,6 +1460,9 @@ Examples:
 
   # Production deployment
   ./scripts/deploy.sh production prod
+
+  # Clean up all GenNet resources (preserves personal containers)
+  ./scripts/deploy.sh clean
 
   # Local deployment with tests
   RUN_TESTS=true ./scripts/deploy.sh local

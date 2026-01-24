@@ -78,9 +78,9 @@ def generate_anonymized_id() -> str:
 
 
 @app.post("/patients", response_model=PatientResponse, status_code=status.HTTP_201_CREATED)
-@require_version(APIVersion.V2)
 async def create_patient(
     patient: PatientCreate,
+    version: APIVersion = Depends(require_version(APIVersion.V2)),
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db)
 ):
@@ -128,8 +128,8 @@ async def create_patient(
 
 
 @app.get("/patients", response_model=List[PatientResponse])
-@require_version(APIVersion.V2)
 async def list_patients(
+    version: APIVersion = Depends(require_version(APIVersion.V2)),
     skip: int = 0,
     limit: int = 100,
     search: Optional[str] = None,
@@ -175,9 +175,9 @@ async def list_patients(
 
 
 @app.get("/patients/{patient_id}", response_model=PatientResponse)
-@require_version(APIVersion.V2)
 async def get_patient(
     patient_id: str,
+    version: APIVersion = Depends(require_version(APIVersion.V2)),
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db)
 ):
@@ -199,10 +199,10 @@ async def get_patient(
 
 
 @app.put("/patients/{patient_id}", response_model=PatientResponse)
-@require_version(APIVersion.V2)
 async def update_patient(
     patient_id: str,
     patient_update: PatientUpdate,
+    version: APIVersion = Depends(require_version(APIVersion.V2)),
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db)
 ):
@@ -239,10 +239,10 @@ async def update_patient(
 
 
 @app.delete("/patients/{patient_id}", status_code=status.HTTP_204_NO_CONTENT)
-@require_version(APIVersion.V2)
 async def delete_patient(
     patient_id: str,
     hard_delete: bool = False,
+    version: APIVersion = Depends(require_version(APIVersion.V2)),
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db)
 ):
@@ -271,12 +271,12 @@ async def delete_patient(
 
 
 @app.post("/patients/{patient_id}/data/upload", response_model=DataUploadResponse, status_code=status.HTTP_202_ACCEPTED)
-@require_version(APIVersion.V2)
 async def upload_patient_data(
     patient_id: str,
     file: UploadFile = File(...),
     data_type: str = None,
     file_format: str = None,
+    version: APIVersion = Depends(require_version(APIVersion.V2)),
     background_tasks: BackgroundTasks = BackgroundTasks(),
     user_id: int = Depends(get_current_user_id),
     db: Session = Depends(get_db)

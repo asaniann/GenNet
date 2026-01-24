@@ -1,5 +1,4 @@
 # Kafka infrastructure for real-time processing
-version: '3.8'
 
 services:
   zookeeper:

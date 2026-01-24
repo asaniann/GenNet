@@ -12,8 +12,8 @@ services:
     environment:
       DATABASE_URL: postgresql://gennet:gennet_dev@postgres:5432/gennet
       JWT_SECRET_KEY: dev-secret-key-change-in-production
-      AWS_ACCESS_KEY_ID: ""
-      AWS_SECRET_ACCESS_KEY: ""
+      AWS_ACCESS_KEY_ID: test-key
+      AWS_SECRET_ACCESS_KEY: test-secret
       S3_BUCKET_NAME: gennet-patient-data
       AWS_ENDPOINT_URL: ""
     depends_on:
@@ -426,7 +426,7 @@ services:
       - grn-service
       - patient-data-service
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:3000"]
+      test: ["CMD", "curl", "-f", "http://0.0.0.0:3000"]
       interval: 30s
       timeout: 10s
       retries: 3

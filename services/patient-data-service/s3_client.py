@@ -17,6 +17,23 @@ class S3Client:
     
     def __init__(self):
         """Initialize S3 client with enhanced error handling"""
+        # Check if AWS credentials are configured
+        aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+        aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+        
+        if not aws_access_key or not aws_secret_key or aws_access_key.strip() == "" or aws_secret_key.strip() == "":
+            logger.warning("AWS credentials not configured, S3 client will be disabled")
+            self.s3_client = None
+            self.bucket_name = None
+            return
+        
+        # Check if these are test/dummy credentials
+        if aws_access_key == "test-key" and aws_secret_key == "test-secret":
+            logger.info("Using test AWS credentials, S3 client will be disabled for local development")
+            self.s3_client = None
+            self.bucket_name = None
+            return
+            
         try:
             # Configure with connection pooling
             from botocore.config import Config
@@ -30,14 +47,19 @@ class S3Client:
                 max_pool_connections=50
             )
             
-            self.s3_client = boto3.client(
-                's3',
-                aws_access_key_id=os.getenv("AWS_ACCESS_KEY_ID"),
-                aws_secret_access_key=os.getenv("AWS_SECRET_ACCESS_KEY"),
-                endpoint_url=os.getenv("AWS_ENDPOINT_URL"),  # For local S3-compatible storage
-                region_name=os.getenv("AWS_REGION", "us-east-1"),
-                config=config
-            )
+            endpoint_url = os.getenv("AWS_ENDPOINT_URL")
+            # Only pass endpoint_url if it's not empty
+            client_kwargs = {
+                'aws_access_key_id': aws_access_key,
+                'aws_secret_access_key': aws_secret_key,
+                'region_name': os.getenv("AWS_REGION", "us-east-1"),
+                'config': config
+            }
+            
+            if endpoint_url and endpoint_url.strip():
+                client_kwargs['endpoint_url'] = endpoint_url
+            
+            self.s3_client = boto3.client('s3', **client_kwargs)
             self.bucket_name = os.getenv("S3_BUCKET_NAME", "gennet-patient-data")
             self._ensure_bucket_exists()
         except Exception as e:
