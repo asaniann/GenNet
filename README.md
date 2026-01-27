@@ -1,6 +1,8 @@
 # GenNet Cloud Platform
 
-A cloud-native platform for multi-scale Gene Regulatory Network (GRN) analysis, incorporating modern AI/ML, high-performance computing, and collaborative science capabilities.
+**Gene Regulatory Network Analysis | AI-Powered Health Predictions | Cloud-Native Platform**
+
+A cutting-edge, cloud-native platform for multi-scale Gene Regulatory Network (GRN) analysis, incorporating modern AI/ML, high-performance computing, and collaborative science capabilities. Perfect for researchers, bioinformaticians, and healthcare professionals seeking advanced genomic analysis tools.
 
 ## 🚀 Quick Start
 
@@ -44,15 +46,109 @@ GenNet Cloud Platform is an advanced, cloud-native evolution of the legacy GenNe
 - **Collaborative Science**: Real-time collaboration, version control, and shared workspaces
 - **Modern Architecture**: Microservices-based, scalable, and cloud-native
 
-## 📚 Documentation
+**Keywords**: gene regulatory networks, GRN analysis, bioinformatics platform, AI healthcare, personalized medicine, genomic analysis, computational biology
 
-- [Architecture](docs/ARCHITECTURE.md) - System architecture and design
-- [Deployment Guide](docs/DEPLOYMENT.md) - Production deployment instructions
-- [API Documentation](docs/API.md) - REST API reference
-- [Testing Guide](docs/TESTING.md) - Test suite documentation
-- [Completion Summary](docs/COMPLETION_SUMMARY.md) - Implementation status
+## 🎯 Scope and Use Cases
 
-## 🏗️ Architecture
+GenNet Cloud Platform empowers researchers and clinicians to:
+
+- **Analyze Gene Regulatory Networks**: Understand gene interactions and regulatory mechanisms across biological scales
+- **Predict Disease Outcomes**: Use ML models to forecast disease progression and treatment responses
+- **Collaborate in Real-Time**: Enable multi-user editing and sharing of GRN models and analysis results
+- **Scale Computations**: Leverage HPC resources for large-scale simulations and data processing
+- **Integrate Multi-Omics Data**: Combine genomics, transcriptomics, and proteomics data for comprehensive analysis
+
+**Target Users**: Biologists, bioinformaticians, computational biologists, medical researchers, and healthcare professionals.
+
+## 🔄 System Flow
+
+### High-Level Data Flow
+
+```mermaid
+graph TD
+    A[User Interface] --> B[API Gateway]
+    B --> C[Authentication Service]
+    C --> D{Authorized?}
+    D -->|Yes| E[Workflow Service]
+    D -->|No| F[Access Denied]
+    E --> G[GRN Service]
+    G --> H[Neo4j Graph DB]
+    E --> I[Analysis Services]
+    I --> J[HPC Orchestrator]
+    J --> K[Kubernetes Cluster]
+    K --> L[Results Storage]
+    L --> M[S3/InfluxDB]
+    M --> N[Real-time Updates]
+    N --> A
+```
+
+### User Workflow
+
+1. **Authentication**: Users log in via JWT-based auth
+2. **Network Management**: Create or import GRN networks from various formats
+3. **Workflow Creation**: Define analysis workflows (qualitative, hybrid, ML)
+4. **Execution**: Submit jobs to HPC cluster for processing
+5. **Collaboration**: Share workspaces and collaborate in real-time
+6. **Results Visualization**: View and download analysis results
+
+## 🏗️ Architecture Overview
+
+```mermaid
+graph TB
+    subgraph "Client Layer"
+        UI[Web UI - Next.js]
+        SDK[Python SDK]
+    end
+    
+    subgraph "API Layer"
+        GW[API Gateway - Kong]
+        GQL[GraphQL Service]
+    end
+    
+    subgraph "Core Services"
+        AUTH[Auth Service]
+        GRN[GRN Service]
+        WF[Workflow Service]
+        COLLAB[Collaboration Service]
+    end
+    
+    subgraph "Analysis Services"
+        QUAL[Qualitative Service]
+        HYB[Hybrid Service]
+        ML[ML Service]
+    end
+    
+    subgraph "Infrastructure"
+        HPC[HPC Orchestrator]
+        META[Metadata Service]
+    end
+    
+    subgraph "Data Layer"
+        PG[PostgreSQL]
+        NEO[Neo4j]
+        REDIS[Redis]
+        INF[InfluxDB]
+        S3[S3]
+    end
+    
+    UI --> GW
+    SDK --> GW
+    GW --> AUTH
+    GW --> GQL
+    GQL --> GRN
+    GQL --> WF
+    AUTH --> PG
+    GRN --> NEO
+    WF --> REDIS
+    COLLAB --> REDIS
+    QUAL --> HPC
+    HYB --> HPC
+    ML --> HPC
+    HPC --> K8S[Kubernetes]
+    META --> PG
+    WF --> INF
+    WF --> S3
+```
 
 See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed architecture documentation.
 
@@ -75,6 +171,97 @@ See [ARCHITECTURE.md](docs/ARCHITECTURE.md) for detailed architecture documentat
 - **Infrastructure**: AWS (EKS, RDS, Neptune, S3, ElastiCache), Kubernetes, Terraform
 - **Databases**: PostgreSQL, Neo4j/Neptune, Redis, InfluxDB
 - **ML/AI**: PyTorch, TensorFlow, MLflow, scikit-learn
+
+## 📖 Usage Examples
+
+### Creating and Analyzing a GRN Network
+
+```python
+from gennet import GenNetClient
+
+# Initialize client
+client = GenNetClient(
+    base_url="https://api.gennet.cloud",
+    api_key="your-api-key"
+)
+
+# Create a new GRN network
+network = client.create_network(
+    name="Sample GRN",
+    description="Example gene regulatory network",
+    nodes=[
+        {"id": "gene1", "type": "gene", "expression": 0.5},
+        {"id": "gene2", "type": "gene", "expression": 0.3}
+    ],
+    edges=[
+        {"source": "gene1", "target": "gene2", "weight": 0.8}
+    ]
+)
+
+# Run qualitative analysis
+workflow = client.create_workflow(
+    name="Qualitative Analysis",
+    workflow_type="qualitative",
+    network_id=network["id"],
+    parameters={
+        "ctl_formula": "AG(g1 > 0.5)",
+        "k_parameter_range": [1, 10]
+    }
+)
+
+# Monitor progress
+status = client.get_workflow_status(workflow["id"])
+while status["state"] != "completed":
+    time.sleep(5)
+    status = client.get_workflow_status(workflow["id"])
+
+# Retrieve results
+results = client.get_workflow_results(workflow["id"])
+print("Analysis Results:", results)
+```
+
+### Collaborative Analysis Session
+
+```javascript
+import { GenNetCollaboration } from 'gennet-sdk';
+
+const collab = new GenNetCollaboration('wss://api.gennet.cloud/ws');
+
+// Join a workspace
+collab.joinWorkspace('workspace-123');
+
+// Listen for real-time updates
+collab.on('network-update', (update) => {
+    console.log('Network updated:', update);
+});
+
+// Make changes
+collab.updateNode('gene1', { expression: 0.7 });
+```
+
+### REST API Usage
+
+```bash
+# Get authentication token
+TOKEN=$(curl -X POST https://api.gennet.cloud/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"username":"user","password":"pass"}' | jq -r '.token')
+
+# List networks
+curl -H "Authorization: Bearer $TOKEN" \
+  https://api.gennet.cloud/api/v1/networks
+
+# Create workflow
+curl -X POST https://api.gennet.cloud/api/v1/workflows \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "ML Analysis",
+    "workflow_type": "ml",
+    "network_id": "net-123",
+    "parameters": {"algorithm": "GENIE3"}
+  }'
+```
 
 ## 🧪 Testing
 
