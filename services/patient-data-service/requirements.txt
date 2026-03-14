@@ -11,6 +11,6 @@ alembic==1.12.1
 boto3==1.29.7
 redis==5.0.1
 cryptography==41.0.7
-PyJWT==2.8.0
+PyJWT==2.12.0
 tenacity==8.2.3
 prometheus-client==0.20.0
